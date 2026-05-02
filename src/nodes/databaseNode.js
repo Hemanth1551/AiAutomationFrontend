@@ -12,7 +12,7 @@ export const DatabaseNode = ({ id, data }) => {
   useEffect(() => {
     let cancelled = false;
 
-    const loadFiles = async () => {
+    const loadFiles = async (preferredFileId = '') => {
       try {
         const response = await fetch(`${API_BASE_URL}/get-files`);
         if (!response.ok) {
@@ -30,6 +30,15 @@ export const DatabaseNode = ({ id, data }) => {
 
         if (!cancelled) {
           setOptions(nextOptions);
+
+          if (preferredFileId && nextOptions.some((option) => option.value === preferredFileId)) {
+            setSelectedFile(preferredFileId);
+            return;
+          }
+
+          if (!selectedFile && nextOptions[0]?.value) {
+            setSelectedFile(nextOptions[0].value);
+          }
         }
       } catch {
         if (!cancelled) {
@@ -39,13 +48,17 @@ export const DatabaseNode = ({ id, data }) => {
     };
 
     loadFiles();
-    window.addEventListener('vectorshift-files-updated', loadFiles);
+    const handleFilesUpdated = (event) => {
+      loadFiles(event?.detail?.fileId || '');
+    };
+
+    window.addEventListener('vectorshift-files-updated', handleFilesUpdated);
 
     return () => {
       cancelled = true;
-      window.removeEventListener('vectorshift-files-updated', loadFiles);
+      window.removeEventListener('vectorshift-files-updated', handleFilesUpdated);
     };
-  }, []);
+  }, [selectedFile, setSelectedFile]);
 
   return (
     <BaseNode

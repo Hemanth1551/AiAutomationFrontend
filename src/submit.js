@@ -13,6 +13,8 @@ const INITIAL_MODAL_STATE = {
   content: null,
 };
 
+const KNOWLEDGE_FILES_UPDATED_EVENT = 'vectorshift-files-updated';
+
 const buildRuntimeInputs = (nodes) =>
   nodes.reduce((accumulator, node) => {
     if (node.type !== 'customInput') {
@@ -103,9 +105,44 @@ export const RunSidebar = () => {
   };
 
   const handleInputFileChange = async (nodeId, file) => {
-    const payload = await readFileAsPayload(file);
-    updateNodeField(nodeId, 'inputFile', payload);
-    updateNodeField(nodeId, 'inputValue', payload?.textValue || '');
+    if (!file) {
+      updateNodeField(nodeId, 'inputFile', null);
+      updateNodeField(nodeId, 'inputValue', '');
+      updateNodeField(nodeId, 'uploadedKnowledgeId', '');
+      return;
+    }
+
+    try {
+      const payload = await readFileAsPayload(file);
+      updateNodeField(nodeId, 'inputFile', payload);
+      updateNodeField(nodeId, 'inputValue', payload?.textValue || '');
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`${API_BASE_URL}/upload-pdf`, {
+        method: 'POST',
+        body: formData,
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.detail || 'The file could not be uploaded to knowledge storage.');
+      }
+
+      updateNodeField(nodeId, 'uploadedKnowledgeId', result.id || '');
+      window.dispatchEvent(
+        new CustomEvent(KNOWLEDGE_FILES_UPDATED_EVENT, {
+          detail: {
+            fileId: result.id,
+            fileName: result.name,
+          },
+        })
+      );
+    } catch (error) {
+      updateNodeField(nodeId, 'uploadedKnowledgeId', '');
+      showErrorModal('Upload failed', error.message);
+    }
   };
 
   const handleRunFlow = async () => {
